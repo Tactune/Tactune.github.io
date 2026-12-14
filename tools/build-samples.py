@@ -11,13 +11,12 @@ out = root / 'public/sounds/salamander-grand-piano'; sm = out / 'samples'; sm.mk
 pat = re.compile(r'^([A-G]#?\d)v(\d+)\.flac$')
 files = sorted(f for f in src.iterdir() if pat.match(f.name))
 assert len(files) == 480, f'expected 480 velocity samples, found {len(files)}'
-# Auswahl der Stufen (Größe des ZIP-Downloads unter 30 MiB); mit KEEP = range(1, 17) entstehen alle 16 Stufen (ca. 61 MB)
-KEEP = {1, 3, 5, 7, 9, 11, 13, 16}
+KEEP = set(range(1, 17))   # alle 16 Anschlagsstufen
 files = [f for f in files if int(pat.match(f.name).group(2)) in KEEP]
 def conv(f):
     o = sm / (f.stem + '.mp3')
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', str(f), '-t', '12', '-af', 'afade=t=out:st=11:d=1',
-                    '-c:a', 'libmp3lame', '-q:a', '2', '-ar', '48000', str(o)], check=True)
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', str(f), '-t', '16', '-af', 'afade=t=out:st=14.5:d=1.5',
+                    '-c:a', 'libmp3lame', '-q:a', '0', '-ar', '48000', str(o)], check=True)
 with ThreadPoolExecutor(2) as ex: list(ex.map(conv, files))
 for old in sm.glob('*.mp3'):
     if int(pat.match(old.stem + '.flac').group(2)) not in KEEP: old.unlink()

@@ -59,9 +59,9 @@
       const wet = c.createGain(); wet.gain.value = 0.26;
       air.connect(cv2); cv2.connect(wet); wet.connect(this.master);
       // Ausgang für die Salamander-Samples: trocken plus dezenter Raum
-      this.salOut = c.createGain(); this.salOut.gain.value = 0.75;
+      this.salOut = c.createGain(); this.salOut.gain.value = 0.7;
       // Schutz nur für den Konzertflügel: Begrenzer + weiche Sättigung, damit große Akkorde bei hoher Anschlagsstärke nicht übersteuern
-      const lim = c.createDynamicsCompressor(); lim.threshold.value = -9; lim.knee.value = 4; lim.ratio.value = 14; lim.attack.value = 0.003; lim.release.value = 0.14;
+      const lim = c.createDynamicsCompressor(); lim.threshold.value = -5; lim.knee.value = 8; lim.ratio.value = 6; lim.attack.value = 0.005; lim.release.value = 0.2;
       const sat = c.createWaveShaper(), cur = new Float32Array(2049); for (let i = 0; i < 2049; i++) { const x = (i / 1024 - 1) * 2; cur[i] = Math.tanh(x) / Math.tanh(2) * 0.97; } sat.curve = cur;
       this.salOut.connect(lim); lim.connect(sat); sat.connect(this.master);
       this.salSend = c.createGain(); this.salSend.gain.value = 0.16; this.salSend.connect(cv2);

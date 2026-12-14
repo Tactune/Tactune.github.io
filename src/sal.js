@@ -25,7 +25,7 @@
   g.makeSalamander = function (opt) {
     const base = opt.base || 'sounds/salamander-grand-piano/';
     let cacheName = CACHE_PREFIX + '1';
-    const maxSec = opt.maxSec || 12;           // pro Sample im Speicher (Rest wird weich ausgeblendet)
+    const maxSec = opt.maxSec || 16;           // pro Sample im Speicher (Rest wird weich ausgeblendet)
     const st = { state: 'idle', avail: null, paths: null, available: null, bufs: new Map(), jobs: new Map(), total: 0, done: 0, found: 0, waiters: [], active: {}, detecting: null };
     const say = (s, info) => { if (opt.onStatus) opt.onStatus(s, info || {}); };
 

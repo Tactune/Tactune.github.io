@@ -4,15 +4,14 @@ Quelle: Salamander Grand Piano V3 (Yamaha C5), Aufnahme von Alexander Holm,
 https://github.com/sfzinstruments/SalamanderGrandPiano (Ordner Samples/, FLAC, 24 Bit, 48 kHz, 2 Kanäle).
 
 Das Original hat 480 Anschlagsstufen-Samples (30 Tonhöhen A0, C1, D#1, F#1 ... C8 x 16 Stufen, Dateien <Ton><Oktave>v<1-16>).
-Enthalten sind 240 davon: die Stufen 1, 3, 5, 7, 9, 11, 13 und 16 (damit der Download des Projekts unter 30 MiB bleibt).
-Fehlende Stufen werden zur Laufzeit durch die nächstliegende ersetzt; die Zuordnung folgt weiter den 16 Original-Grenzen.
+Alle 480 sind enthalten (alle 16 Anschlagsstufen).
 Nicht verwendet: Release-Samples (rel1-88), Harmonics (harmL*), Pedal-Geräusche (pedalD/U) sowie die Dateien "Retuned".
 
 Bearbeitung (tools/build-samples.py, ffmpeg):
-  1. Umwandlung FLAC -> MP3 (LAME, VBR -q:a 2, ca. 190 kbit/s, 48 kHz, Stereo). Das ist verlustbehaftet.
-  2. Kürzung auf höchstens 12 Sekunden, die letzte Sekunde wird ausgeblendet (lange Basstöne klingen im Original bis zu 25 s nach).
+  1. Umwandlung FLAC -> MP3 (LAME, VBR -q:a 0, ca. 245 kbit/s, 48 kHz, Stereo). Das ist verlustbehaftet.
+  2. Kürzung auf höchstens 16 Sekunden, die letzten 1,5 Sekunden werden ausgeblendet (lange Basstöne klingen im Original bis zu 25 s nach).
   3. Keine Pegel-, Entzerrungs- oder Hallbearbeitung der Dateien.
-Gesamtgröße: ca. 30 MB, größte Datei ca. 196 KB.
+Gesamtgröße: ca. 127 MB, größte Datei ca. 393 KB.
 
 Beim Abspielen (src/sal.js):
   - Zwischentöne: Tonhöhenverschiebung vom nächstliegenden Sample (maximal 1 Halbton).

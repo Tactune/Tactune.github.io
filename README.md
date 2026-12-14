@@ -20,11 +20,11 @@ notenfall/
 
 ## Samples
 
-Die echten Salamander-Grand-Piano-V3-Samples sind bereits im Projekt: 240 MP3-Dateien (30 Tonhöhen x 8 Anschlagsstufen: 1, 3, 5, 7, 9, 11, 13, 16 der 16 Originalstufen), zusammen ca. 30 MB, größte Datei ca. 196 KB. Die Auswahl hält den Download dieses Projekts klein. Fehlende Stufen ersetzt die Seite durch die nächstliegende. Es ist nichts herunterzuladen, umzuwandeln oder einzustellen.
+Die echten Salamander-Grand-Piano-V3-Samples sind bereits im Projekt: 480 MP3-Dateien (30 Tonhöhen x 16 Anschlagsstufen), zusammen ca. 127 MB, größte Datei ca. 393 KB. Es ist nichts herunterzuladen, umzuwandeln oder einzustellen.
 
-* Quelle: die Original-FLAC-Dateien (24 Bit, 48 kHz) aus https://github.com/sfzinstruments/SalamanderGrandPiano, selbst umgewandelt (ffmpeg, MP3 VBR ca. 190 kbit/s, auf 12 s gekürzt, letzte Sekunde ausgeblendet). Das ist verlustbehaftet. Genaue Angaben: `public/sounds/salamander-grand-piano/MODIFICATIONS.txt`.
+* Quelle: die Original-FLAC-Dateien (24 Bit, 48 kHz) aus https://github.com/sfzinstruments/SalamanderGrandPiano, selbst umgewandelt (ffmpeg, MP3 VBR höchste Stufe, ca. 245 kbit/s, auf 16 s gekürzt, letzte 1,5 s ausgeblendet). Das ist verlustbehaftet. Genaue Angaben: `public/sounds/salamander-grand-piano/MODIFICATIONS.txt`.
 * Limits von GitHub Pages werden eingehalten: keine Datei über 100 MB, Website weit unter 1 GB, kein Git LFS.
-* `tools/build-samples.py` baut den Ordner reproduzierbar aus den Originalen neu (mit `KEEP = range(1, 17)` im Skript alle 16 Stufen, ca. 61 MB). Das ist nur für Wartung gedacht, zum Betrieb der Seite wird es nicht gebraucht.
+* `tools/build-samples.py` baut den Ordner reproduzierbar aus den Originalen neu. Das ist nur für Wartung gedacht, zum Betrieb der Seite wird es nicht gebraucht.
 
 ## Veröffentlichen mit GitHub Pages
 
