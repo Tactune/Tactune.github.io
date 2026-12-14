@@ -1,0 +1,22 @@
+ÄNDERUNGEN AN DEN SAMPLES (Hinweis auf Bearbeitung gemäß CC BY 3.0)
+
+Quelle: Salamander Grand Piano V3 (Yamaha C5), Aufnahme von Alexander Holm,
+https://github.com/sfzinstruments/SalamanderGrandPiano (Ordner Samples/, FLAC, 24 Bit, 48 kHz, 2 Kanäle).
+
+Das Original hat 480 Anschlagsstufen-Samples (30 Tonhöhen A0, C1, D#1, F#1 ... C8 x 16 Stufen, Dateien <Ton><Oktave>v<1-16>).
+Enthalten sind 240 davon: die Stufen 1, 3, 5, 7, 9, 11, 13 und 16 (damit der Download des Projekts unter 30 MiB bleibt).
+Fehlende Stufen werden zur Laufzeit durch die nächstliegende ersetzt; die Zuordnung folgt weiter den 16 Original-Grenzen.
+Nicht verwendet: Release-Samples (rel1-88), Harmonics (harmL*), Pedal-Geräusche (pedalD/U) sowie die Dateien "Retuned".
+
+Bearbeitung (tools/build-samples.py, ffmpeg):
+  1. Umwandlung FLAC -> MP3 (LAME, VBR -q:a 2, ca. 190 kbit/s, 48 kHz, Stereo). Das ist verlustbehaftet.
+  2. Kürzung auf höchstens 12 Sekunden, die letzte Sekunde wird ausgeblendet (lange Basstöne klingen im Original bis zu 25 s nach).
+  3. Keine Pegel-, Entzerrungs- oder Hallbearbeitung der Dateien.
+Gesamtgröße: ca. 30 MB, größte Datei ca. 196 KB.
+
+Beim Abspielen (src/sal.js):
+  - Zwischentöne: Tonhöhenverschiebung vom nächstliegenden Sample (maximal 1 Halbton).
+  - Anschlagsstufen-Grenzen wie in der Original-SFZ-Datei (MIDI-Velocity 1-26, 27-34, 35-36, 37-43, 44-46, 47-50, 51-56, 57-64, 65-72, 73-80, 81-88, 89-96, 97-104, 105-112, 113-120, 121-127).
+  - Leichte Pegelanpassung innerhalb einer Stufe, winzige Zufallsvariation (±2 Cent, ±1,5 % Pegel) pro Anschlag.
+  - Ausklingen beim Loslassen mit kurzer Dämpfung; kein Pedal (die Noten enthalten keine Pedalinformation).
+Alexander Holm unterstützt oder sponsert diese Website nicht.

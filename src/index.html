@@ -1,0 +1,262 @@
+<title>Notenfall</title>
+<meta name="claude:search" content="Klaviernoten als PDF, Bild, MusicXML oder MIDI laden und als fallende Blöcke über einer Klaviatur abspielen, mit Klavierton, Notennamen, Tempo und Spurauswahl für rechte und linke Hand. Ähnlich wie Synthesia oder Piano Tiles. Dunkle Bühne mit Messing-Akzenten.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=Sora:wght@400;500;600;700&display=swap">
+<style>
+  /* Konzept: eine Konzertbühne. Oben Titelleiste, mittig die fallenden Blöcke, unten Flügel und Bedienleiste. */
+  :root {
+    color-scheme: dark;
+    --bg: #0d0b11;
+    --panel: #17131e;
+    --panel-2: #211b2b;
+    --line: rgba(255, 245, 230, .09);
+    --ink: #f3ede3;
+    --muted: #a69fb2;
+    --brass: #e9b86b;
+    --brass-ink: #1d1407;
+    --rh: #ff9a62;
+    --lh: #46d1cb;
+    --danger: #ff7a7a;
+    --display: 'Sora', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    background: var(--bg); color: var(--ink); font-family: var(--display); font-size: 14px; line-height: 1.4;
+    -webkit-text-size-adjust: 100%; touch-action: manipulation; user-select: none; -webkit-user-select: none;
+    overscroll-behavior: none;
+  }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  :focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+
+  .app {
+    height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 10px;
+    padding-block: 10px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+    background: radial-gradient(120% 70% at 50% 0%, #1a1424 0%, var(--bg) 62%);
+  }
+
+  /* Kopfzeile */
+  .top { display: flex; align-items: center; gap: 14px; min-width: 0; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: .02em; font-size: 16px; flex: none; }
+  .brand svg { width: 28px; height: 28px; flex: none; }
+  .piece { min-width: 0; flex: 1; display: flex; flex-direction: column; line-height: 1.2; }
+  #pieceTitle { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #pieceMeta { color: var(--muted); font-size: 12px; font-family: var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .top-actions { display: flex; gap: 8px; flex: none; }
+  .btn { border: 1px solid var(--line); background: var(--panel-2); border-radius: 12px; padding: 9px 15px; font-weight: 600; transition: background .15s, transform .1s; }
+  .btn:hover { background: #2a2237; }
+  .btn:active { transform: translateY(1px); }
+  .btn.primary { background: var(--brass); color: var(--brass-ink); border-color: transparent; }
+  .btn.primary:hover { background: #f1c682; }
+  .btn.ghost { background: transparent; }
+  .btn[disabled] { opacity: .4; cursor: default; }
+
+  /* Bühne */
+  .stage { position: relative; min-height: 0; border-radius: 20px; overflow: hidden; border: 1px solid var(--line); background: #120f18; box-shadow: 0 24px 60px -30px rgba(0,0,0,.9), inset 0 1px 0 rgba(255,255,255,.04); }
+  .stage canvas { display: block; position: absolute; inset: 0; touch-action: none; }
+  .stage-tip { position: absolute; left: 14px; top: 14px; max-width: min(360px, calc(100% - 28px)); padding: 9px 13px; border-radius: 12px; background: rgba(23,19,30,.82); border: 1px solid var(--line); color: var(--muted); font-size: 12.5px; backdrop-filter: blur(6px); }
+  .stage-tip b { color: var(--ink); font-weight: 600; }
+  .bigplay { position: absolute; left: 50%; top: calc(50% - 34px); transform: translate(-50%, -50%); width: 76px; height: 76px; border-radius: 50%; border: 0; background: var(--brass); color: var(--brass-ink); display: grid; place-items: center; box-shadow: 0 10px 40px -8px rgba(233,184,107,.55); transition: transform .15s; }
+  .bigplay:hover { transform: translate(-50%, -50%) scale(1.05); }
+  .bigplay svg { width: 30px; height: 30px; margin-left: 4px; }
+
+  /* Bedienleiste */
+  .dock { display: grid; grid-template-columns: auto minmax(120px, 1fr) auto auto auto; align-items: center; gap: 12px 18px; padding: 10px 14px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); }
+  .tx { display: flex; gap: 8px; align-items: center; }
+  .ico { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel-2); display: grid; place-items: center; transition: background .15s; }
+  .ico:hover { background: #2a2237; }
+  .ico svg { width: 18px; height: 18px; fill: currentColor; }
+  .ico.play { width: 48px; height: 48px; background: var(--brass); color: var(--brass-ink); border: 0; }
+  .ico.play:hover { background: #f1c682; }
+  .ico.play .i-pause { display: none; } .ico.play.is-playing .i-pause { display: block; } .ico.play.is-playing .i-play { display: none; }
+  .prog { display: flex; align-items: center; gap: 10px; min-width: 0; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .prog span { width: 34px; flex: none; }
+  .prog span:last-child { text-align: right; }
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 22px; background: transparent; margin: 0; cursor: pointer; --p: 0%; }
+  input[type=range]::-webkit-slider-runnable-track { height: 5px; border-radius: 5px; background: linear-gradient(90deg, var(--brass) var(--p), rgba(255,255,255,.12) var(--p)); }
+  input[type=range]::-moz-range-track { height: 5px; border-radius: 5px; background: rgba(255,255,255,.12); }
+  input[type=range]::-moz-range-progress { height: 5px; border-radius: 5px; background: var(--brass); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--ink); margin-top: -5.5px; border: 0; box-shadow: 0 2px 8px rgba(0,0,0,.5); }
+  input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--ink); border: 0; }
+  .tempo { display: flex; align-items: center; gap: 4px; background: var(--panel-2); border-radius: 14px; padding: 3px; border: 1px solid var(--line); }
+  .tempo button { width: 32px; height: 32px; border-radius: 11px; border: 0; background: transparent; font-size: 18px; line-height: 1; }
+  .tempo button:hover { background: rgba(255,255,255,.08); }
+  .tempo div { display: flex; flex-direction: column; align-items: center; min-width: 46px; line-height: 1.05; }
+  .tempo b { font-family: var(--mono); font-size: 16px; font-weight: 500; }
+  .tempo small { font-size: 9.5px; letter-spacing: .12em; color: var(--muted); }
+  .tog { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { border: 1px solid var(--line); background: transparent; color: var(--muted); padding: 7px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 500; transition: all .15s; }
+  .chip.on { color: var(--ink); background: var(--panel-2); border-color: rgba(255,255,255,.18); }
+  .chip.rh.on { box-shadow: inset 0 -2px 0 var(--rh); } .chip.lh.on { box-shadow: inset 0 -2px 0 var(--lh); }
+  .chip .short { display: none; }
+  select.chip { flex: none; appearance: none; -webkit-appearance: none; cursor: pointer; padding-right: 12px; font-family: inherit; color-scheme: dark; max-width: 190px; } select.chip option { background: #1a1620; color: #f2ecf6; }
+  .vol { display: flex; align-items: center; gap: 8px; width: 120px; color: var(--muted); }
+  .vol svg { width: 18px; height: 18px; fill: currentColor; flex: none; }
+
+  @media (max-width: 880px) {
+    .dock { grid-template-columns: auto auto minmax(0, 1fr); grid-template-areas: "prog prog prog" "tx tempo tog"; }
+    .prog { grid-area: prog; } .tx { grid-area: tx; } .tog { grid-area: tog; justify-content: flex-end; } .tempo { grid-area: tempo; } .vol { display: none; }
+  }
+  @media (max-width: 520px) {
+    .app { gap: 8px; padding-block: 8px; }
+    .brand span { display: none; }
+    .btn { padding: 8px 12px; font-size: 13px; }
+    .dock { padding: 8px 10px; gap: 6px 10px; }
+    select.chip { max-width: 104px; } .chip { padding: 6px 10px; font-size: 12px; } .chip .long { display: none; } .chip .short { display: inline; }
+    .tx { gap: 6px; }
+    .ico { width: 36px; height: 36px; } .ico.play { width: 42px; height: 42px; }
+    .tempo button { width: 28px; height: 28px; } .tempo div { min-width: 38px; }
+    #btnReview { display: none; }
+  }
+  @media (max-height: 520px) { .stage-tip { display: none; } .bigplay { width: 56px; height: 56px; } }
+
+  /* Dialog */
+  .modal { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(8,6,12,.72); backdrop-filter: blur(6px);
+    padding: max(12px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+  .modal[hidden] { display: none; }
+  .sheet { position: relative; width: min(640px, 100%); max-height: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 26px; box-shadow: 0 30px 80px -20px rgba(0,0,0,.9); display: flex; flex-direction: column; gap: 14px; overflow: hidden; }
+  .modal.wide .sheet { width: min(1180px, 100%); height: min(780px, 100%); padding: 18px; }
+  .sheet h2 { margin: 0; font-size: 20px; font-weight: 700; }
+  .x { position: absolute; right: 14px; top: 14px; width: 34px; height: 34px; border-radius: 50%; border: 0; background: rgba(255,255,255,.07); font-size: 14px; z-index: 2; }
+  .x:hover { background: rgba(255,255,255,.14); }
+  .drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; padding: 30px 18px; border-radius: 18px; border: 1.5px dashed rgba(233,184,107,.45); background: rgba(233,184,107,.05); cursor: pointer; transition: background .15s, border-color .15s; }
+  .drop:hover, .drop.over { background: rgba(233,184,107,.12); border-color: var(--brass); }
+  .drop svg { width: 38px; height: 38px; color: var(--brass); }
+  .drop strong { font-size: 16px; } .drop span { color: var(--muted); font-size: 13px; }
+  .howto { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .howto div { background: var(--panel-2); border-radius: 14px; padding: 12px 14px; color: var(--muted); font-size: 12.5px; }
+  .howto b { display: block; color: var(--ink); margin-bottom: 3px; font-size: 13px; }
+  .err { color: var(--danger); font-size: 13px; min-height: 0; }
+  .err:empty { display: none; }
+  .row { display: flex; gap: 8px; justify-content: space-between; flex-wrap: wrap; align-items: center; }
+  .bar { height: 8px; border-radius: 8px; background: rgba(255,255,255,.1); overflow: hidden; margin-top: 6px; }
+  .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--brass), #ffd9a0); transition: width .25s; }
+  #stBusy p { color: var(--muted); margin: 0; font-family: var(--mono); font-size: 12.5px; }
+  #stReview { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; min-height: 0; flex: 1; }
+  .pv { position: relative; min-height: 0; background: #2a2631; border-radius: 14px; overflow: hidden; }
+  .pv canvas { position: absolute; inset: 0; touch-action: none; cursor: crosshair; }
+  .pgnav { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; background: rgba(23,19,30,.9); border: 1px solid var(--line); padding: 4px 6px; border-radius: 999px; font-size: 12px; }
+  .pgnav[hidden] { display: none; }
+  .pgnav button { width: 28px; height: 28px; border-radius: 50%; border: 0; background: var(--panel-2); } .pgnav button[disabled] { opacity: .3; }
+  .ctl { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow: auto; padding-right: 2px; }
+  .ctl h3 { margin: 0; font-size: 15px; }
+  .stat { font-family: var(--mono); font-size: 12.5px; color: var(--brass); }
+  .field { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; color: var(--muted); }
+  .field small { color: var(--muted); font-size: 11.5px; }
+  select { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; width: 100%; }
+  .tip { background: var(--panel-2); border-radius: 12px; padding: 10px 12px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+  .tip b { color: var(--ink); font-weight: 600; }
+  .ctl .grow { flex: 1; }
+  @media (max-width: 820px) {
+    #stReview { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; }
+    .ctl { overflow: visible; flex-direction: row; flex-wrap: wrap; gap: 8px; }
+    .ctl .field { flex: 1 1 140px; } .ctl .tip, .ctl h3 { display: none; } .ctl .grow { display: none; }
+    .modal.wide .sheet { padding: 12px; }
+    .howto { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="1.5" y="1.5" width="29" height="29" rx="8" fill="#17131e" stroke="rgba(255,245,230,.16)"/><rect x="6" y="6" width="5" height="9" rx="1.6" fill="#ff9a62"/><rect x="13.5" y="6" width="5" height="5" rx="1.6" fill="#46d1cb"/><rect x="21" y="10" width="5" height="9" rx="1.6" fill="#ff9a62"/><rect x="5" y="21" width="22" height="6" rx="2" fill="#f3ede3"/><path d="M11 21v3M16 21v3M21 21v3" stroke="#17131e" stroke-width="1.2"/></svg>
+      <span>Notenfall</span>
+    </div>
+    <div class="piece"><span id="pieceTitle">Demo</span><span id="pieceMeta"></span></div>
+    <div class="top-actions">
+      <button class="btn ghost" id="btnReview" hidden>Erkennung prüfen</button>
+      <button class="btn primary" id="btnOpen">Noten laden</button>
+    </div>
+  </header>
+
+  <main class="stage" id="stage">
+    <canvas id="cv" aria-label="Fallende Notenblöcke über einer Klaviatur"></canvas>
+    <div class="stage-tip" id="tip"><b>Demo-Stück.</b> Play drücken oder Leertaste. Eigene Noten: „Noten laden“. Die Klaviatur kannst du auch antippen.</div>
+    <button class="bigplay" id="bigPlay" aria-label="Abspielen"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.4-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg></button>
+  </main>
+
+  <footer class="dock">
+    <div class="tx">
+      <button class="ico" id="btnRestart" aria-label="Von vorn"><svg viewBox="0 0 24 24"><path d="M6 5h2.4v14H6zM20 5.6v12.8a.8.8 0 0 1-1.25.66L9.5 12.66a.8.8 0 0 1 0-1.32l9.25-6.4A.8.8 0 0 1 20 5.6z"/></svg></button>
+      <button class="ico play" id="btnPlay" aria-label="Abspielen">
+        <svg class="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.4-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg>
+        <svg class="i-pause" viewBox="0 0 24 24"><path d="M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z"/></svg>
+      </button>
+    </div>
+    <div class="prog"><span id="tNow">0:00</span><input type="range" id="seek" min="0" max="1000" value="0" aria-label="Position"><span id="tEnd">0:00</span></div>
+    <div class="tempo"><button id="bpmDown" aria-label="Langsamer">−</button><div><b id="bpmVal">96</b><small>BPM</small></div><button id="bpmUp" aria-label="Schneller">+</button></div>
+    <div class="tog">
+      <button class="chip on" id="tgNames" aria-pressed="true"><span class="long">Notennamen</span><span class="short">Namen</span></button>
+      <button class="chip on rh" id="tgR" aria-pressed="true"><span class="long">Rechts</span><span class="short">R</span></button>
+      <button class="chip on lh" id="tgL" aria-pressed="true"><span class="long">Links</span><span class="short">L</span></button>
+      <select class="chip sel" id="selSound" aria-label="Klaviersound"><option value="std">Klang: Standard</option><option value="grand">Klang: Flügel</option></select>
+      <!--SAL_UI-->
+    </div>
+    <label class="vol"><svg viewBox="0 0 24 24"><path d="M3 9.5v5h3.6L11 18.6V5.4L6.6 9.5H3zm12.5 2.5a4 4 0 0 0-2.2-3.6v7.2a4 4 0 0 0 2.2-3.6zM13.3 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg><input type="range" id="vol" min="0" max="1" step="0.01" value="0.8" aria-label="Lautstärke"></label>
+  </footer>
+</div>
+
+<div class="modal" id="modal" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-label="Noten laden">
+    <button class="x" id="mClose" aria-label="Schließen">✕</button>
+
+    <section id="stPick" style="display:flex;flex-direction:column;gap:14px">
+      <h2>Noten laden</h2>
+      <label class="drop" id="drop" for="file">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+        <strong>PDF, Bild, MusicXML oder MIDI hier ablegen</strong>
+        <span>oder Datei auswählen</span>
+      </label>
+      <input type="file" id="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.mid,.midi,.xml,.musicxml,.mxl,application/pdf,image/*" hidden>
+      <div class="err" id="pickErr" role="alert"></div>
+      <div class="howto">
+        <div><b>MusicXML und MIDI</b>Werden exakt übernommen. Nichts wird geraten, auch Vorzeichen und Taktarten stimmen.</div>
+        <div><b>PDF und Bild</b>Die Erkennung ist eine Näherung und funktioniert am besten bei sauber gedruckten Klaviernoten. Im nächsten Schritt prüfst du das Ergebnis.</div>
+      </div>
+      <div class="row"><span style="color:var(--muted);font-size:12.5px">Alles läuft in deinem Browser, nichts wird hochgeladen.</span><span class="rbtns"><!--SAL_BTN--><button class="btn ghost" id="btnDemo">Demo-Stück laden</button></span></div>
+    </section>
+
+    <!--SAL_SECTION-->
+    <section id="stBusy" hidden>
+      <h2 id="busyTitle">Noten werden erkannt</h2>
+      <div class="bar"><i id="busyBar"></i></div>
+      <p id="busyText"></p>
+    </section>
+
+    <section id="stReview" hidden>
+      <div class="pv"><canvas id="rv"></canvas>
+        <div class="pgnav" id="pgNav" hidden><button id="pgPrev" aria-label="Vorherige Seite">‹</button><span id="pgLabel"></span><button id="pgNext" aria-label="Nächste Seite">›</button></div>
+      </div>
+      <div class="ctl">
+        <h3>Erkennung prüfen</h3>
+        <div class="stat" id="revStats"></div>
+        <label class="field">Tonart (Vorzeichen am Zeilenanfang)
+          <select id="selKey"></select>
+          <small id="revKeyAuto"></small>
+        </label>
+        <label class="field">Takt
+          <select id="selL"></select>
+        </label>
+        <label class="field"><span>Tempo: <b id="revBpmVal" style="color:var(--ink)">100</b> BPM</span>
+          <input type="range" id="revBpm" min="40" max="200" step="1" value="100">
+        </label>
+        <div class="tip"><b>So prüfst du:</b> Tippe im Bild auf eine falsch erkannte Note, um sie zu entfernen. Tippe auf das Schlüssel-Label, um Violin- und Bassschlüssel zu tauschen. Am besten hörst du dir das Stück danach an: Was du vom Hören kennst, merkst du sofort.</div>
+        <div class="grow"></div>
+        <div class="row"><button class="btn ghost" id="revReset">Zurücksetzen</button><button class="btn ghost" id="revBack">Andere Datei</button></div>
+        <button class="btn primary" id="revApply">Übernehmen und abspielen</button>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
+<!--SAL_SCRIPT-->
+<script>/*OMR*/</script>
+<script>/*IO*/</script>
+<script>/*APP*/</script>
