@@ -519,17 +519,20 @@
       };
       let c = await render(1.6);
       const s = OMR.probe(canvasData(c));
-      let best = null;
+      let best = null; const cands = [];
       if (s > 0) {
         // Mehrere Auflösungen probieren und die plausibelste Erkennung behalten
-        for (const target of [11, 14, 18.5, 21]) {
+        for (const target of [10.5, 12, 14, 16, 18.5, 21, 23]) {
           const want = target / s;
           const cc = await render(clamp(1.6 * want, 1, 6)); await tick();
           const pg = await analyzeCanvas(cc);
           let sc = 1e9, cnt = 0;
           if (pg.staves.length) { const r = OMR.assemble([pg], {}); cnt = r.notes.length; sc = r.anom / Math.max(1, r.nv) - cnt * 0.01; }
+          if (pg.staves.length) cands.push({ pg, sc });
           if (!best || sc < best.sc) best = { pg, sc };
         }
+        // Pro Takt und Notenzeile das Ergebnis nehmen, das mehrere Auflösungen gemeinsam erkennen
+        if (cands.length > 1) { try { cands.sort((a, b) => a.sc - b.sc); best = { pg: OMR.mergePages(cands.map(q => q.pg)), sc: cands[0].sc }; } catch (e) { console.warn('Zusammenführen fehlgeschlagen', e); } }
       } else best = { pg: await analyzeCanvas(await render(3)), sc: 0 };
       pages.push(best.pg);
       page.cleanup();
@@ -542,12 +545,21 @@
     let c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
     let x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(bmp, 0, 0);
     const s = OMR.probe(canvasData(c));
-    if (s > 0 && (s < 12 || s > 24)) {
-      const k = clamp(16 / s, 0.3, 5), c2 = document.createElement('canvas'); c2.width = Math.round(c.width * k); c2.height = Math.round(c.height * k);
-      const x2 = c2.getContext('2d', { willReadFrequently: true }); x2.imageSmoothingQuality = 'high'; x2.drawImage(c, 0, 0, c2.width, c2.height); c = c2;
+    const scaled = k => { const c2 = document.createElement('canvas'); c2.width = Math.round(c.width * k); c2.height = Math.round(c.height * k);
+      const x2 = c2.getContext('2d', { willReadFrequently: true }); x2.imageSmoothingQuality = 'high'; x2.drawImage(c, 0, 0, c2.width, c2.height); return c2; };
+    const cands = [];
+    if (s > 0) {
+      for (const target of [10.5, 12, 14, 16, 18.5, 21, 23]) {
+        const k = clamp(target / s, 0.3, 5); await tick();
+        const pg = await analyzeCanvas(Math.abs(k - 1) < 0.02 ? c : scaled(k));
+        if (pg.staves.length) { const r = OMR.assemble([pg], {}); cands.push({ pg, sc: r.anom / Math.max(1, r.nv) - r.notes.length * 0.01 }); }
+      }
     }
-    await tick();
-    finishRecognize([await analyzeCanvas(c)], baseName(f.name));
+    if (!cands.length) { finishRecognize([await analyzeCanvas(c)], baseName(f.name)); return; }
+    cands.sort((a, b) => a.sc - b.sc);
+    let pg = cands[0].pg;
+    if (cands.length > 1) { try { pg = OMR.mergePages(cands.map(q => q.pg)); } catch (e) { console.warn('Zusammenführen fehlgeschlagen', e); } }
+    finishRecognize([pg], baseName(f.name));
   }
   function finishRecognize(pages, title) {
     if (!pages.some(p => p.staves.length)) throw new Error('Ich konnte keine Notenzeilen finden. Bei Fotos und Scans hilft ein gerades, kontrastreiches Bild. Mit MusicXML oder MIDI klappt es immer.');

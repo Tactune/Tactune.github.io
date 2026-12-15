@@ -205,8 +205,11 @@
   }
 
   /* Versetzungszeichen links vom Kopf */
-  function accidentalFor(C, w, h, hd, s) {
-    const xa = Math.round(hd.x - 2.7 * s), xb = Math.round(hd.x - 0.55 * s);
+  function accidentalFor(C, w, h, hd, s, all) {
+    // Zweiter-Cluster: ein Nachbarkopf direkt links schiebt das Vorzeichen weiter nach links
+    const nb = all && all.some(o => o !== hd && hd.x - o.x > 0.6 * s && hd.x - o.x < 1.6 * s && Math.abs(o.y - hd.y) < 1.3 * s);
+    const reach = nb ? 4.4 : 2.7, lim = nb ? 3.8 : 2.1;
+    const xa = Math.round(hd.x - reach * s), xb = Math.round(hd.x - 0.55 * s);
     const ya = Math.round(hd.y - 2.1 * s), yb = Math.round(hd.y + 2.1 * s);
     const strokes = [];
     let cur = null;
@@ -229,7 +232,7 @@
     const m = a => a.reduce((p, q) => p + q, 0) / a.length;
     const S = strokes.map(g => ({ x: (g.xs + g.xe) / 2, top: m(g.s0), bot: m(g.e0), cy: (m(g.s0) + m(g.e0)) / 2 }));
     const S1 = S[S.length - 1];
-    if (hd.x - S1.x > 2.1 * s || hd.x - S1.x < 0.75 * s) return null;
+    if (hd.x - S1.x > lim * s || hd.x - S1.x < 0.75 * s) return null;
     const S0 = S.length > 1 ? S[S.length - 2] : null;
     if (S0 && S1.x - S0.x <= 0.95 * s && S1.x - S0.x >= 0.25 * s) {
       const cy = (S0.cy + S1.cy) / 2;
@@ -519,7 +522,7 @@
           }
         }
         hd.dot = dot; hd.dur = d * (dot ? 1.5 : 1);
-        hd.acc = accidentalFor(C, w, h, hd, s);
+        hd.acc = accidentalFor(C, w, h, hd, s, st.heads);
       });
 
       /* Haltebögen: Bogen zwischen zwei gleich hohen Köpfen */
@@ -651,10 +654,11 @@
       pages.forEach(p => p.staves.forEach(st => { votes[st.keyDetected] = (votes[st.keyDetected] || 0) + 1; }));
       k = 0; let best = 0; for (const v in votes) if (votes[v] > best) { best = votes[v]; k = +v; }
     }
-    const measures = [];
+    const measures = []; let sysCount = 0;
     pages.forEach((pg, pi) => {
       pg.staves.forEach((st, si) => { st.id = pi + ':' + si; st.page = pi; });
       pg.systems.forEach(sys => {
+        const sysI = sysCount++;
         const sts = sys.map(i => pg.staves[i]);
         const s = median(sts.map(q => q.s));
         const start = Math.max(...sts.map(q => q.preEnd)) + 0.3 * s;
@@ -674,10 +678,11 @@
         B.push(end);
         for (let m = 0; m + 1 < B.length; m++) {
           const A = B[m], Z = B[m + 1];
-          const meas = { staves: [], A, Z, s };
+          const meas = { staves: [], A, Z, s, sysI, mI: m, nst: sts.length, nm: B.length - 1 };
           sts.forEach((st, idx) => {
             const clef = (opts.clef && opts.clef[st.id]) || st.clef || (idx === 0 ? 'treble' : 'bass');
-            const heads = st.heads.filter(hd => hd.x > A && hd.x <= Z && !deleted.has(pi + ':' + hd.id));
+            // Auf einem echten Taktstrich sitzt kein Notenkopf (Reste vom Taktstrich-Ende werden sonst zu falschen Tönen)
+            const heads = st.heads.filter(hd => hd.x > A && hd.x <= Z && !deleted.has(pi + ':' + hd.id) && !(m > 0 && hd.x - A < 1.0 * s && !hd.stem) && !(m + 2 < B.length && Z - hd.x < 1.0 * s && !hd.stem));
             const rests = st.rests.filter(r => r.x > A && r.x <= Z);
             if (!heads.length && !rests.length) return;
             // Tonhöhen mit Versetzungszeichen
@@ -692,18 +697,21 @@
               hd.hand = clef === 'bass' ? 'L' : 'R';
             });
             // Stimmen
+            // Akkord mit gemeinsamem Hals: der untere Kopf sieht den Hals oben und gilt sonst fälschlich als zweite Stimme
+            heads.forEach(u => { if (u.dir === -1 && u.stem) { const d = heads.find(o => o !== u && o.dir === 1 && o.stem && Math.abs(o.x - u.x) <= 1.3 * s && u.step < o.step && o.dur === u.dur); if (d) u.dir = 1; } });
             const ups = heads.filter(hd => hd.dir === -1 && hd.stem), downs = heads.filter(hd => hd.dir === 1 && hd.stem);
             const two = ups.some(u => downs.some(d => Math.abs(u.x - d.x) <= 1.3 * s));
             const voices = [[], []];
             const evOf = (list, hd) => {
-              const c = list.find(e => !e.rest && Math.abs(e.x - hd.x) <= 1.3 * s);
+              // Sekunde bei Halben/Ganzen: die beiden Köpfe liegen versetzt nebeneinander, gehören aber zum selben Akkord
+              const c = list.find(e => !e.rest && (Math.abs(e.x - hd.x) <= 1.3 * s || (hd.dur >= 2 && Math.abs(e.x - hd.x) <= 2.7 * s && e.heads.some(o => Math.abs(o.step - hd.step) === 1 && o.dur === hd.dur))));
               if (c) { c.heads.push(hd); c.dur = Math.max(c.dur, hd.dur); }
               else list.push({ x: hd.x, heads: [hd], dur: hd.dur, rest: false });
             };
             heads.slice().sort((a, b) => a.x - b.x).forEach(hd => evOf(voices[two && hd.dir === 1 ? 1 : 0], hd));
             rests.forEach(r => voices[two && r.y > st.y[2] ? 1 : 0].push({ x: r.x, heads: [], dur: r.dur, rest: true, whole: r.kind === 'whole' }));
             voices.forEach(v => v.sort((a, b) => a.x - b.x));
-            meas.staves.push({ st, clef, voices: voices.filter(v => v.length) });
+            meas.staves.push({ st, clef, idx, voices: voices.filter(v => v.length) });
           });
           measures.push(meas);
         }
@@ -737,7 +745,7 @@
           on += v[j].dur;
         }
         if (pick < 0) return;
-        v[pick].dur *= 2 / 3; v[pick + 1].dur *= 2 / 3;
+        v[pick].dur *= 2 / 3; v[pick + 1].dur *= 2 / 3; v.trip = true;
         if (D0 <= 0) return;
       }
     })));
@@ -794,12 +802,70 @@
     for (let i = notes.length - 1; i >= 0; i--) if (drop.has(notes[i])) notes.splice(i, 1);
     notes.sort((a, b) => a.t - b.t || a.midi - b.midi);
     const debug = measures.map(m => m.staves.map(sv => sv.voices.map(v => v.map(e => (e.rest ? 'r' : e.heads.map(h => h.midi).join('+')) + ':' + +e.dur.toFixed(2)).join(' '))));
-    return { notes, L, key: k, measures: measures.length, total: T0, debug, anom, nv };
+    const cells = measures.map((m, mi) => ({ i: mi, sysI: m.sysI, mI: m.mI, nst: m.nst, nm: m.nm, A: m.A, Z: m.Z, first: mi === 0, st: m.staves.map(sv => ({ idx: sv.idx, nh: sv.voices.reduce((a, v) => a + v.filter(e => !e.rest).length, 0), pen: sv.voices.reduce((a, v) => a + (v.some(e => e.whole) ? 0 : Math.abs(v.reduce((q, e) => q + e.dur, 0) - L)) + (v.trip ? 0.1 : 0), 0) })) }));
+    return { notes, L, key: k, measures: measures.length, total: T0, debug, anom, nv, cells };
+  }
+
+  /* Mehrere Erkennungen derselben Seite (verschiedene Auflösungen) zusammenführen:
+     Pro Takt und Notenzeile zählen nur Ergebnisse, deren Stimmen den Takt gut füllen;
+     unter ihnen gewinnt das Ergebnis, das die meisten Auflösungen gemeinsam erkennen. Fehler hängen meist an einer Auflösung. */
+  function mergePages(pgs) {
+    if (!pgs.length || !pgs[0].staves.length) return pgs[0];
+    // Aufbau (Zeilen, Takte pro Zeile): ein zusätzlicher oder fehlender Taktstrich bei einer Auflösung verschiebt sonst alles
+    const infos = pgs.map(pg => { const r = assemble([pg]); const cnt = {}; r.cells.forEach(c => { cnt[c.sysI] = c.nm; }); return { L: r.L, sig: pg.systems.map((s, i) => s.length + 'x' + (cnt[i] || 0)).join(',') }; });
+    const tally = {}; infos.forEach(q => { tally[q.sig] = (tally[q.sig] || 0) + 1; });
+    let bestSig = infos[0].sig; Object.keys(tally).forEach(k => { if (tally[k] > tally[bestSig]) bestSig = k; });
+    pgs = pgs.filter((pg, i) => infos[i].sig === bestSig);
+    const base = pgs[0];
+    if (pgs.length < 2) return base;
+    const L = infos[0].sig === bestSig ? infos[0].L : assemble([base]).L;
+    const same = (o) => o.systems.length === base.systems.length && o.systems.every((s, i) => s.length === base.systems[i].length);
+    const use = pgs.filter(same);
+    const maps = use.map(pg => {
+      const r = assemble([pg], { L, key: 0 }), mp = {};
+      r.cells.forEach(c => {
+        for (let p = 0; p < c.nst; p++) {
+          const e = c.st.find(q => q.idx === p);
+          const sig = e ? r.debug[c.i][c.st.indexOf(e)].join('|') : '';
+          mp[c.sysI + ':' + c.mI + ':' + p] = { A: c.A, Z: c.Z, nm: c.nm, pen: c.first ? 0 : e ? e.pen : 0.5 * L, has: !!e, sig };
+        }
+      });
+      return mp;
+    });
+    const cb = maps[0];
+    let uid = 1e6;
+    Object.keys(cb).forEach(key => {
+      const cands = maps.map((m, i) => ({ i, c: m[key] })).filter(x => x.c && x.c.nm === cb[key].nm);
+      if (cands.length < 2) return;
+      const minPen = Math.min(...cands.map(x => x.c.pen));
+      const valid = cands.filter(x => x.c.pen <= minPen + 0.05);
+      const votes = {}; valid.forEach(x => { votes[x.c.sig] = (votes[x.c.sig] || 0) + 1; });
+      let pick = valid[0];
+      valid.forEach(x => { if (votes[x.c.sig] > votes[pick.c.sig]) pick = x; });
+      if (pick.i === 0 || pick.c.sig === cb[key].sig) return;
+      const b = cb[key], q = pick.c, o = use[pick.i];
+      const [sysI, , pos] = key.split(':').map(Number);
+      const bs = base.staves[base.systems[sysI][pos]], os = o.staves[o.systems[sysI][pos]];
+      const sx = (bs.right - bs.left) / (os.right - os.left), sy = bs.s / os.s;
+      const mx = x => bs.left + (x - os.left) * sx, my = y => bs.y[2] + (y - os.y[2]) * sy;
+      const inB = h => h.x > b.A && h.x <= b.Z;
+      const inO = h => h.x > q.A && h.x <= q.Z;
+      const gone = new Set(bs.heads.filter(inB).map(h => h.id));
+      bs.heads = bs.heads.filter(h => !inB(h));
+      bs.heads.forEach(h => { if (h.tieNext != null && gone.has(h.tieNext)) delete h.tieNext; if (h.tiePrev != null && gone.has(h.tiePrev)) delete h.tiePrev; });
+      bs.rests = bs.rests.filter(r => !(r.x > b.A && r.x <= b.Z));
+      const map = new Map(), add = [];
+      os.heads.filter(inO).forEach(h => { const n = Object.assign({}, h, { x: mx(h.x), y: my(h.y), id: ++uid }); map.set(h.id, n.id); add.push(n); });
+      add.forEach(n => { if (n.tieNext != null) { if (map.has(n.tieNext)) n.tieNext = map.get(n.tieNext); else delete n.tieNext; } if (n.tiePrev != null) { if (map.has(n.tiePrev)) n.tiePrev = map.get(n.tiePrev); else delete n.tiePrev; } });
+      bs.heads = bs.heads.concat(add).sort((a, c) => a.x - c.x);
+      os.rests.filter(r => r.x > q.A && r.x <= q.Z).forEach(r => bs.rests.push(Object.assign({}, r, { x: mx(r.x), y: my(r.y) })));
+    });
+    return base;
   }
 
   function probe(img) {
     const st = findStaves(binarize(img));
     return st.length ? median(st.map(q => q.s)) : 0;
   }
-  global.OMR = { analyzePage, assemble, keyAlter, probe };
+  global.OMR = { analyzePage, assemble, mergePages, keyAlter, probe };
 })(typeof window !== 'undefined' ? window : globalThis);
